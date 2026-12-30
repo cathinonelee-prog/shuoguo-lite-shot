@@ -130,6 +130,16 @@ tools/generate_icon.py          # 应用图标生成脚本（Pillow）
 - 贴图窗口的最大缩放由 `PinWindow.ComputeMaxZoom()` 根据当前显示器工作区计算；`OnMouseWheel` / `SetZoom` / `DpiChanged` 后会 `ClampIntoWorkArea()`，保证图片在任意缩放级别下都不会伸到工作区外。
 - 应用退出时释放托盘、全局热键、命名句柄与互斥量。
 
+## 自动更新与安装包
+
+- 启动约 2.4 秒后 `App.CheckForUpdatesAsync` 调用 `UpdateService.CheckForUpdateAsync`，请求 GitHub `releases/latest` JSON。仅当发布版本大于当前程序集版本（`AssemblyInformationalVersion` 去掉构建元数据）且不是草稿 / 预发布时显示 `UpdateWindow`；启动检查失败只记日志，托盘菜单「检查更新」失败会提示。
+- `UpdateService.CreateHttpClient` 使用系统代理：没有显式代理环境变量时调用 `WebRequest.GetSystemWebProxy()`（WinINet 系统代理 / PAC），有 `HTTP(S)_PROXY` / `ALL_PROXY` 时使用 `HttpClient.DefaultProxy`；`UseProxy = true` 且使用 `CredentialCache.DefaultCredentials`。VPN 的系统代理模式和 TUN 模式都由 Windows 网络栈处理，不写死代理、不绕过代理。
+- 下载选择 release 中的 `ShuoGuoLiteShot-win-x64.zip` 资产；流式写入 `%TEMP%\SnapPinUpdate\...`，报告进度，核对资产大小，并在 API 提供 `digest` 时核对 `sha256:` 摘要；随后解压并找到 `ShuoGuoLiteShot.exe`。
+- 下载完成后用 `ProcessStartInfo` 启动**暂存的新版 exe** 并传入 `--apply-update <当前程序目录> <旧 PID> <版本>`；旧进程退出后，新 exe 在 `OnStartup` 的 helper 分支中等待旧 PID 结束，逐一覆盖程序目录文件（不删除便携数据目录），更新安装版 HKCU Uninstall 的 DisplayVersion，然后启动目标 exe。helper 子进程不申请单实例 Mutex、也不走普通启动分支。
+- 更新窗口的下载 / 关闭状态机由 `UpdateWindow` 管理；开始更新后禁用「稍后」并阻止关闭，成功启动 helper 后 `App.BeginUpdateRestart()` 关闭旧进程。任何下载 / 校验 / 目录不可写错误都会停留在窗口并显示原因。
+- 安装包由 [installer/ShuoGuoLiteShot.iss](../installer/ShuoGuoLiteShot.iss) 生成：Inno Setup 6、按用户最低权限安装到 `{localappdata}\Programs\ShuoGuoLiteShot`，输出 `ShuoGuoLiteShot-Setup-<版本>.exe`。使用 `ChineseSimplified.isl` 中文语言文件；桌面快捷方式为可选任务，开始菜单 / 卸载器 / Uninstall 注册表项自动生成。AppId 与 `UpdateService.InstallerAppId` 保持一致，供 helper 同步 `DisplayVersion`。
+- `scripts/build.ps1 -Publish` 会在生成 zip 后调用 `ISCC.exe`；查找 PATH、`%LOCALAPPDATA%\Programs\Inno Setup*`、Program Files (x86)/Program Files。`release.yml` 用 Chocolatey 安装 Inno Setup 并上传 zip + Setup exe；普通 CI 的 Build 工作流不制作安装包。
+
 ## 后续可扩展方向
 
 | 方向 | 说明 |

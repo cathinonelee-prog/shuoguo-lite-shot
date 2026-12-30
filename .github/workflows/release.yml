@@ -20,6 +20,14 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Ensure Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Failed to install Inno Setup.' }
+          }
+
       - name: Test, build and publish
         shell: pwsh
         run: ./scripts/build.ps1 -Configuration Release -Publish
@@ -29,4 +37,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ github.ref_name }}" "artifacts/ShuoGuoLiteShot-win-x64.zip" --title "硕果工坊-轻便截图 ${{ github.ref_name }}" --generate-notes
+          $setup = Get-ChildItem artifacts -Filter 'ShuoGuoLiteShot-Setup-*.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'Installer was not produced.' }
+          gh release create "${{ github.ref_name }}" "artifacts/ShuoGuoLiteShot-win-x64.zip" $setup.FullName --title "硕果工坊-轻便截图 ${{ github.ref_name }}" --generate-notes

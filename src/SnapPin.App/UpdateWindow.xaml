@@ -1,0 +1,59 @@
+<Window x:Class="SnapPin.App.UpdateWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="更新 - 硕果工坊-轻便截图"
+        Width="540"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Background="#FFF5F7FA"
+        Foreground="{StaticResource InkBrush}"
+        FontFamily="{StaticResource UiFontFamily}"
+        Loaded="OnWindowLoaded"
+        Closing="OnWindowClosing"
+        PreviewKeyDown="OnWindowPreviewKeyDown">
+    <Grid Margin="26,22,26,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0">
+            <TextBlock Text="发现新版本" FontSize="22" FontWeight="Bold"/>
+            <TextBlock x:Name="VersionText" Foreground="{StaticResource MutedBrush}"
+                       FontSize="12.5" Margin="0,5,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <Border Grid.Row="1" Margin="0,16,0,0"
+                Background="White" CornerRadius="10"
+                BorderBrush="#FFE3E9F1" BorderThickness="1"
+                Padding="14,12">
+            <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <TextBlock x:Name="NotesText" FontSize="12.5" LineHeight="19"
+                           Foreground="#FF344054" TextWrapping="Wrap"/>
+            </ScrollViewer>
+        </Border>
+
+        <ProgressBar x:Name="ProgressBar" Grid.Row="2"
+                     Margin="0,16,0,0" Height="8"
+                     Minimum="0" Maximum="100" Value="0"
+                     Visibility="Collapsed"/>
+        <TextBlock x:Name="StatusText" Grid.Row="3"
+                   Margin="0,10,0,0" Foreground="{StaticResource MutedBrush}"
+                   FontSize="12" TextWrapping="Wrap" LineHeight="18"/>
+
+        <StackPanel Grid.Row="4" Orientation="Horizontal"
+                    HorizontalAlignment="Right" Margin="0,18,0,0">
+            <Button x:Name="LaterButton" Content="稍后"
+                    Style="{StaticResource SecondaryButton}"
+                    Click="OnLaterClick" MinWidth="76" Margin="0,0,8,0"/>
+            <Button x:Name="UpdateButton" Content="下载并更新"
+                    Style="{StaticResource PrimaryButton}"
+                    Click="OnUpdateClick" MinWidth="112"/>
+        </StackPanel>
+    </Grid>
+</Window>

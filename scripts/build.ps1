@@ -79,8 +79,44 @@ try {
         }
         Compress-Archive -Path (Join-Path $artifactDirectory '*') -DestinationPath $zipPath -CompressionLevel Optimal
         Set-MediumIntegrity -Path $zipPath
+
+        $projectPath = Join-Path $root 'src\SnapPin.App\SnapPin.App.csproj'
+        $versionMatch = [regex]::Match((Get-Content $projectPath -Raw), '<Version>([^<]+)</Version>')
+        if (-not $versionMatch.Success) {
+            throw 'Could not read the application version from SnapPin.App.csproj.'
+        }
+
+        $version = $versionMatch.Groups[1].Value.Trim()
+        $isccCandidates = [System.Collections.Generic.List[string]]::new()
+        $isccCommand = Get-Command iscc -ErrorAction SilentlyContinue
+        if ($isccCommand) { $isccCandidates.Add($isccCommand.Source) }
+        foreach ($directory in @(
+            (Join-Path $env:LOCALAPPDATA 'Programs'),
+            'C:\Program Files (x86)',
+            'C:\Program Files'
+        )) {
+            if (Test-Path $directory) {
+                Get-ChildItem $directory -Directory -Filter 'Inno Setup*' -ErrorAction SilentlyContinue |
+                    ForEach-Object { $isccCandidates.Add((Join-Path $_.FullName 'ISCC.exe')) }
+            }
+        }
+
+        $iscc = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if (-not $iscc) {
+            throw 'Inno Setup (ISCC.exe) was not found. Install Inno Setup 6 to build the installer, or run without -Publish.'
+        }
+
+        Write-Host '==> Build the Windows installer' -ForegroundColor Cyan
+        $innoScript = Join-Path $root 'installer\ShuoGuoLiteShot.iss'
+        & $iscc "/DMyAppVersion=$version" $innoScript
+        if ($LASTEXITCODE -ne 0) { throw "Installer build failed with exit code $LASTEXITCODE." }
+
+        $setupPath = Join-Path $root "artifacts\ShuoGuoLiteShot-Setup-$version.exe"
+        if (-not (Test-Path $setupPath)) { throw "Installer output not found: $setupPath" }
+        Set-MediumIntegrity -Path $setupPath
         Write-Host "Artifact: $(Join-Path $artifactDirectory 'ShuoGuoLiteShot.exe')"
         Write-Host "Zip:      $zipPath"
+        Write-Host "Installer: $setupPath"
     }
 }
 finally {

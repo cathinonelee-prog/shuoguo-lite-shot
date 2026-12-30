@@ -65,6 +65,7 @@ public sealed class TrayIconService : IDisposable
     public event Action? PinClipboardRequested;
     public event Action? HomeRequested;
     public event Action? SettingsRequested;
+    public event Action? CheckForUpdatesRequested;
     public event Action? ExitRequested;
 
     public void UpdateHotkeys(string screenshotDisplay, string pinDisplay)
@@ -235,6 +236,7 @@ public sealed class TrayIconService : IDisposable
             menu.Items.Add(new Separator());
             menu.Items.Add(CreateMenuItem("打开主界面", () => HomeRequested?.Invoke()));
             menu.Items.Add(CreateMenuItem("设置", () => SettingsRequested?.Invoke()));
+            menu.Items.Add(CreateMenuItem("检查更新", () => CheckForUpdatesRequested?.Invoke()));
             menu.Items.Add(new Separator());
             menu.Items.Add(CreateMenuItem($"退出 {Brand.DisplayName}", () => ExitRequested?.Invoke()));
 

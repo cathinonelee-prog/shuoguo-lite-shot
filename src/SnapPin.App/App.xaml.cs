@@ -25,6 +25,7 @@ public partial class App : Application
     private AppSettings _settings = new();
     private HomeWindow? _homeWindow;
     private SettingsWindow? _settingsWindow;
+    private UpdateWindow? _updateWindow;
     private OverlayWindow? _overlayWindow;
     private LongCaptureWindow? _longCaptureWindow;
     private bool _captureSessionActive;
@@ -32,6 +33,7 @@ public partial class App : Application
     private bool _pinHotkeyRegistered;
     private bool _isExiting;
     private bool _started;
+    private bool _checkingForUpdate;
     private DateTime _lastTrayHintUtc = DateTime.MinValue;
 
     public bool IsExiting => _isExiting;
@@ -42,6 +44,30 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        UpdateApplyResult? applyResult = UpdateService.TryApplyUpdateFromArgs(e.Args);
+        if (applyResult is not null)
+        {
+            if (applyResult.ExitCode != 0)
+            {
+                try
+                {
+                    MessageBox.Show(
+                        "自动更新失败：" + (applyResult.Error ?? "未知错误") + "。请重新下载安装包。",
+                        Brand.DisplayName,
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("Could not show the auto-update failure dialog.", ex);
+                }
+            }
+
+            Shutdown(applyResult.ExitCode);
+            return;
+        }
+
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             Log.Error("Unhandled exception on a background thread.", args.ExceptionObject as Exception);
@@ -95,6 +121,7 @@ public partial class App : Application
         _tray.PinClipboardRequested += PinFromClipboard;
         _tray.HomeRequested += ShowHome;
         _tray.SettingsRequested += ShowSettings;
+        _tray.CheckForUpdatesRequested += CheckForUpdatesManually;
         _tray.ExitRequested += ExitApplication;
         _tray.UpdateHotkeys(_settings.Hotkey.Display, _settings.PinHotkey.Display);
         _tray.Show();
@@ -122,6 +149,97 @@ public partial class App : Application
         Log.Info(
             $"{Brand.DisplayName} started. Screenshot hotkey registered={_hotkeyRegistered} ({_settings.Hotkey.Display}); " +
             $"pin hotkey registered={_pinHotkeyRegistered} ({_settings.PinHotkey.Display}).");
+        _ = RunStartupUpdateCheckAsync();
+    }
+
+    public void BeginUpdateRestart()
+    {
+        if (_isExiting)
+        {
+            return;
+        }
+
+        _isExiting = true;
+        Shutdown(0);
+    }
+
+    private async Task RunStartupUpdateCheckAsync()
+    {
+        await Task.Delay(2400);
+        if (_isExiting)
+        {
+            return;
+        }
+
+        await CheckForUpdatesAsync(manual: false);
+    }
+
+    private void CheckForUpdatesManually() => _ = CheckForUpdatesAsync(manual: true);
+
+    private async Task CheckForUpdatesAsync(bool manual)
+    {
+        if (_updateWindow is not null)
+        {
+            if (manual)
+            {
+                _updateWindow.Activate();
+            }
+
+            return;
+        }
+
+        if (_checkingForUpdate || _isExiting || (!manual && _captureSessionActive))
+        {
+            return;
+        }
+
+        _checkingForUpdate = true;
+        try
+        {
+            UpdateInfo? info = await UpdateService.CheckForUpdateAsync();
+            if (_isExiting)
+            {
+                return;
+            }
+
+            if (info is null)
+            {
+                if (manual)
+                {
+                    ShowInfo($"当前已是最新版本（{UpdateService.CurrentVersion}）。");
+                }
+
+                return;
+            }
+
+            if (_captureSessionActive)
+            {
+                Log.Info("Update available, but a capture session is active; deferring the prompt.");
+                return;
+            }
+
+            if (_updateWindow is not null)
+            {
+                return;
+            }
+
+            _updateWindow = new UpdateWindow(info, this);
+            _updateWindow.Closed += (_, _) => _updateWindow = null;
+            _updateWindow.Show();
+            _updateWindow.Activate();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Failed to check for updates.", ex);
+            if (manual)
+            {
+                ShowError("检查更新失败：" + ex.Message + "\n请确认网络或 VPN 连接后重试。");
+            }
+        }
+        finally
+        {
+            _checkingForUpdate = false;
+        }
     }
 
     private void RegisterConfiguredHotkeys(bool showBalloonOnFailure)
@@ -449,6 +567,26 @@ public partial class App : Application
         catch (Exception ex)
         {
             Log.Error("Failed to show an error dialog.", ex);
+        }
+    }
+
+    private void ShowInfo(string message)
+    {
+        try
+        {
+            var owner = Windows.OfType<Window>().FirstOrDefault(window => window.IsActive && window.IsVisible);
+            if (owner is not null)
+            {
+                MessageBox.Show(owner, message, Brand.DisplayName, MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            else
+            {
+                MessageBox.Show(message, Brand.DisplayName, MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Failed to show an information dialog.", ex);
         }
     }
 
