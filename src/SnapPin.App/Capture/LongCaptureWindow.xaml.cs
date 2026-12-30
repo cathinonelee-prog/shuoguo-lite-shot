@@ -249,7 +249,10 @@ public partial class LongCaptureWindow : Window
                 _lastProcessedHash = hash;
                 _lastFailedHash = 0;
                 UpdatePreviewAndStats();
-                SetStatus($"已拼接 {result.FrameCount} 屏，继续滚动页面，停止后会自动捕获。");
+                string fixedBands = _stitcher.FixedTopRows > 0 || _stitcher.FixedBottomRows > 0
+                    ? $"（已忽略固定条带：上 {_stitcher.FixedTopRows} px / 下 {_stitcher.FixedBottomRows} px）"
+                    : string.Empty;
+                SetStatus($"已拼接 {result.FrameCount} 屏{fixedBands}，继续滚动页面，停止后会自动捕获。");
                 break;
             case StitchStatus.NoOverlap:
                 _lastFailedHash = hash;

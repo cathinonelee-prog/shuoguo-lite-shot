@@ -21,4 +21,17 @@ public sealed record StitchOptions
     /// Fraction of pixels in the overlap band that may differ (for example, a blinking caret).
     /// </summary>
     public double MaxMismatchRatio { get; init; } = 0.005;
+
+    /// <summary>
+    /// Second-pass pixel mismatch allowance. Hover highlights, tooltips,
+    /// selection backgrounds and other localized changes can temporarily
+    /// cover part of an overlap without meaning that the page moved further.
+    /// This pass is only tried after the strict pass fails.
+    /// </summary>
+    public double RelaxedMaxMismatchRatio { get; init; } = 0.20;
+
+    /// <summary>
+    /// Fraction of rows allowed to differ in the relaxed second pass.
+    /// </summary>
+    public double RelaxedMaxBadRowRatio { get; init; } = 0.33;
 }

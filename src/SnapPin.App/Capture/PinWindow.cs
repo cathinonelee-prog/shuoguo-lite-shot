@@ -27,6 +27,7 @@ public sealed class PinWindow : Window
     private readonly Border _frame = new();
     private double _zoom = 1;
     private double _minZoom = 0.05;
+    private double _maxZoom = 4.0;
     private double _dpiScale = 1;
     private bool _dragging;
     private Point _dragStartScreen;
@@ -159,6 +160,8 @@ public sealed class PinWindow : Window
                 _monitor.WorkArea.Height * 0.84 / _image.Height));
         _zoom = Math.Max(0.01, fit);
         _minZoom = Math.Min(0.05, _zoom * 0.5);
+        _maxZoom = ComputeMaxZoom();
+        _zoom = Math.Min(_zoom, _maxZoom);
         ApplySize();
 
         double workLeft = _monitor.WorkArea.X / _dpiScale;
@@ -186,7 +189,29 @@ public sealed class PinWindow : Window
     private void OnDpiChanged(object sender, DpiChangedEventArgs e)
     {
         _dpiScale = e.NewDpi.DpiScaleX;
+        _maxZoom = ComputeMaxZoom();
+        _zoom = Math.Min(_zoom, _maxZoom);
         ApplySize();
+        ClampIntoWorkArea();
+    }
+
+    /// <summary>
+    /// The window grows with the zoom level. Never let it grow past the work
+    /// area, otherwise the pinned image extends off-screen and only a fragment
+    /// remains visible after zooming in far enough.
+    /// </summary>
+    private double ComputeMaxZoom()
+    {
+        double chrome = (ShadowMargin + BorderThicknessValue) * 2;
+        double availableWidth = _monitor.WorkArea.Width / _dpiScale - chrome;
+        double availableHeight = _monitor.WorkArea.Height / _dpiScale - chrome;
+        if (availableWidth <= 1 || availableHeight <= 1)
+        {
+            return _minZoom;
+        }
+
+        double fit = Math.Min(availableWidth / _image.Width, availableHeight / _image.Height);
+        return Math.Max(_minZoom, Math.Min(4.0, fit));
     }
 
     private void ApplySize()
@@ -206,7 +231,7 @@ public sealed class PinWindow : Window
             return;
         }
 
-        double newZoom = Math.Clamp(_zoom * (e.Delta > 0 ? 1.1 : 1 / 1.1), _minZoom, 4.0);
+        double newZoom = Math.Clamp(_zoom * (e.Delta > 0 ? 1.1 : 1 / 1.1), _minZoom, _maxZoom);
         if (Math.Abs(newZoom - _zoom) < 0.00001)
         {
             e.Handled = true;
@@ -223,6 +248,7 @@ public sealed class PinWindow : Window
         ApplySize();
         Left += pointer.X - (ImageOffset + relativeX * _imageElement.Width);
         Top += pointer.Y - (ImageOffset + relativeY * _imageElement.Height);
+        ClampIntoWorkArea();
         e.Handled = true;
     }
 
@@ -329,7 +355,7 @@ public sealed class PinWindow : Window
 
     private void SetZoom(double zoom)
     {
-        _zoom = Math.Clamp(zoom, _minZoom, 4.0);
+        _zoom = Math.Clamp(zoom, _minZoom, _maxZoom);
         ApplySize();
         ClampIntoWorkArea();
     }
