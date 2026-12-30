@@ -32,7 +32,6 @@ public partial class App : Application
     private bool _pinHotkeyRegistered;
     private bool _isExiting;
     private bool _started;
-    private bool _restoreHomeAfterCapture;
     private DateTime _lastTrayHintUtc = DateTime.MinValue;
 
     public bool IsExiting => _isExiting;
@@ -182,9 +181,6 @@ public partial class App : Application
             return;
         }
 
-        // An explicit request to show the home window supersedes any pending
-        // deferred restore.
-        _restoreHomeAfterCapture = false;
         ShowHomeCore(activate: true);
     }
 
@@ -340,10 +336,6 @@ public partial class App : Application
         }
 
         _captureSessionActive = true;
-        // Remember whether the user came from the home window. If so, bring it
-        // back when the capture session finishes instead of leaving the app
-        // apparently "windowless" in the tray.
-        _restoreHomeAfterCapture |= _homeWindow is { IsVisible: true };
 
         try
         {
@@ -371,10 +363,6 @@ public partial class App : Application
             {
                 _overlayWindow = null;
                 _captureSessionActive = _longCaptureWindow is not null;
-                if (!_captureSessionActive)
-                {
-                    RestoreHomeAfterCaptureIfNeeded();
-                }
             };
             overlay.Show();
         }
@@ -384,7 +372,6 @@ public partial class App : Application
             _captureSessionActive = false;
             Log.Error("Could not start a region capture.", ex);
             ShowError("无法开始截图：" + ex.Message);
-            RestoreHomeAfterCaptureIfNeeded();
         }
     }
 
@@ -429,7 +416,6 @@ public partial class App : Application
             {
                 _longCaptureWindow = null;
                 _captureSessionActive = false;
-                RestoreHomeAfterCaptureIfNeeded();
             };
             _captureSessionActive = true;
             window.Show();
@@ -441,47 +427,9 @@ public partial class App : Application
             _captureSessionActive = _overlayWindow is not null;
             Log.Error("Could not start long screenshot capture.", ex);
             ShowError("无法开始长截图：" + ex.Message);
-            if (!_captureSessionActive)
-            {
-                RestoreHomeAfterCaptureIfNeeded();
-            }
 
             return false;
         }
-    }
-
-    private void RestoreHomeAfterCaptureIfNeeded()
-    {
-        if (!_restoreHomeAfterCapture || _isExiting || _captureSessionActive)
-        {
-            return;
-        }
-
-        if (_homeWindow is { IsVisible: true })
-        {
-            _restoreHomeAfterCapture = false;
-            return;
-        }
-
-        // A preview window or a pinned window has just opened: keep the home
-        // window hidden until those windows close, otherwise it would cover
-        // them or steal their keyboard focus.
-        var otherWindow = Windows.OfType<Window>()
-            .FirstOrDefault(window => window.IsVisible && !ReferenceEquals(window, _homeWindow));
-        if (otherWindow is not null)
-        {
-            EventHandler? closeHandler = null;
-            closeHandler = (_, _) =>
-            {
-                otherWindow.Closed -= closeHandler;
-                RestoreHomeAfterCaptureIfNeeded();
-            };
-            otherWindow.Closed += closeHandler;
-            return;
-        }
-
-        _restoreHomeAfterCapture = false;
-        ShowHomeCore(activate: true);
     }
 
     public void ShowError(string message)

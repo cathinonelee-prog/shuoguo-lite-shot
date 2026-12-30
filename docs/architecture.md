@@ -114,7 +114,7 @@ tools/generate_icon.py          # 应用图标生成脚本（Pillow）
 
 - `App` 使用命名 `Mutex` 保证单实例，`EventWaitHandle` 在第二次启动时唤起已有实例的主界面。
 - 全局 `_captureSessionActive` 防止重复进入截图：覆盖层打开时为真；转入长截图时由长截图窗口的关闭事件释放；贴图 / 预览不阻塞后续截图。
-- 从主界面发起的截图会由 `_restoreHomeAfterCapture` 记录；覆盖层/长截图窗口关闭后恢复主界面。若当前打开了贴图或长图预览，则延迟到这些窗口关闭后再恢复，避免遮挡它们或抢焦点。
+- 截图不会自动重新显示主界面：覆盖层 / 长截图窗口关闭后，`HomeWindow` 保持隐藏状态（无论截图前是否来自主界面）。只有托盘左键、托盘「打开主界面」、再次运行程序等显式 `ShowHome()` 请求才会唤回。
 - `SettingsStore` 读写 `%APPDATA%\SnapPin\settings.json`；`Log` 写 `%LOCALAPPDATA%\SnapPin\logs\snappin-yyyyMMdd.log`。这两个目录沿用内部代号 `SnapPin`，以保留现有安装的快捷键与热键设置。`AppStorage` 在启动时探测目录是否可写，受限环境自动回退到程序目录的 `SnapPinData`，再不行用临时目录。开发 / 便携运行时可用 `SNAPPIN_DATA_DIR` 覆盖两者根目录。
 - 设置修改热点：截图和贴图各有一个 `GlobalHotkeyService`，修改时先注销两者、再尝试注册新组合；失败时恢复旧组合并保留旧设置。两者不能使用相同的键位组合。
 - 托盘图标通过原生 `Shell_NotifyIcon`（`SnapPinTraySink` HwndSource）实现，支持左键唤回主界面、右键 WPF 菜单（截图/贴图/长截图/设置/退出）。发布脚本会在构建后把文件的 Windows 完整性标签设为 Medium；Low 完整性进程会被系统拒绝托盘与 AppData 访问。
