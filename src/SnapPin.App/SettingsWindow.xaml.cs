@@ -29,6 +29,7 @@ public partial class SettingsWindow : Window
         _screenshotHotkey = current.Hotkey;
         _pinHotkey = current.PinHotkey;
         StartupCheck.IsChecked = current.LaunchAtStartup;
+        AutoUpdateCheck.IsChecked = current.AutoCheckForUpdates;
         VersionText.Text = $"版本 {UpdateService.CurrentVersion}";
         UpdateHotkeyUi();
     }
@@ -212,6 +213,7 @@ public partial class SettingsWindow : Window
             Hotkey = _screenshotHotkey,
             PinHotkey = _pinHotkey,
             LaunchAtStartup = StartupCheck.IsChecked == true,
+            AutoCheckForUpdates = AutoUpdateCheck.IsChecked == true,
         };
         if (_app.ApplySettings(candidate))
         {
@@ -225,6 +227,24 @@ public partial class SettingsWindow : Window
     }
 
     private void OnCancelClick(object sender, RoutedEventArgs e) => Close();
+
+    private async void OnCheckUpdatesClick(object sender, RoutedEventArgs e)
+    {
+        CheckUpdatesButton.IsEnabled = false;
+        CheckUpdatesButton.Content = "正在检查…";
+        try
+        {
+            await _app.CheckForUpdatesManuallyAsync();
+        }
+        finally
+        {
+            if (IsLoaded)
+            {
+                CheckUpdatesButton.Content = "检查更新";
+                CheckUpdatesButton.IsEnabled = true;
+            }
+        }
+    }
 
     private void ShowValidation(string message)
     {

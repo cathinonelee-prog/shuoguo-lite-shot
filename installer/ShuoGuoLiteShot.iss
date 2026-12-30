@@ -5,7 +5,7 @@
 #define MyAppId "9C0D4A3F-58B3-4F6A-9E5E-7D2C8F10B6A4"
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.9.0"
+  #define MyAppVersion "0.10.0"
 #endif
 
 [Setup]

@@ -121,7 +121,7 @@ public partial class App : Application
         _tray.PinClipboardRequested += PinFromClipboard;
         _tray.HomeRequested += ShowHome;
         _tray.SettingsRequested += ShowSettings;
-        _tray.CheckForUpdatesRequested += CheckForUpdatesManually;
+        _tray.CheckForUpdatesRequested += () => _ = CheckForUpdatesManuallyAsync();
         _tray.ExitRequested += ExitApplication;
         _tray.UpdateHotkeys(_settings.Hotkey.Display, _settings.PinHotkey.Display);
         _tray.Show();
@@ -149,12 +149,19 @@ public partial class App : Application
         Log.Info(
             $"{Brand.DisplayName} started. Screenshot hotkey registered={_hotkeyRegistered} ({_settings.Hotkey.Display}); " +
             $"pin hotkey registered={_pinHotkeyRegistered} ({_settings.PinHotkey.Display}).");
-        _ = RunStartupUpdateCheckAsync();
+        if (_settings.AutoCheckForUpdates)
+        {
+            _ = RunStartupUpdateCheckAsync();
+        }
+        else
+        {
+            Log.Info("Startup update check is disabled in settings.");
+        }
     }
 
     public void BeginUpdateRestart()
     {
-        if (_isExiting)
+        if (_isExiting || !_settings.AutoCheckForUpdates)
         {
             return;
         }
@@ -174,7 +181,7 @@ public partial class App : Application
         await CheckForUpdatesAsync(manual: false);
     }
 
-    private void CheckForUpdatesManually() => _ = CheckForUpdatesAsync(manual: true);
+    public Task CheckForUpdatesManuallyAsync() => CheckForUpdatesAsync(manual: true);
 
     private async Task CheckForUpdatesAsync(bool manual)
     {
@@ -188,7 +195,17 @@ public partial class App : Application
             return;
         }
 
-        if (_checkingForUpdate || _isExiting || (!manual && _captureSessionActive))
+        if (_checkingForUpdate)
+        {
+            if (manual)
+            {
+                ShowInfo("正在检查更新，请稍候…");
+            }
+
+            return;
+        }
+
+        if (_isExiting || (!manual && _captureSessionActive))
         {
             return;
         }
@@ -433,7 +450,7 @@ public partial class App : Application
         StartupService.SetEnabled(candidate.LaunchAtStartup);
         Log.Info(
             $"Settings applied. Screenshot hotkey: {candidate.Hotkey.Display}; pin hotkey: {candidate.PinHotkey.Display}; " +
-            $"launch at startup: {candidate.LaunchAtStartup}.");
+            $"launch at startup: {candidate.LaunchAtStartup}; automatic update check: {candidate.AutoCheckForUpdates}.");
         return true;
     }
 

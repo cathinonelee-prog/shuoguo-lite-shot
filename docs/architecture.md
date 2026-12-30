@@ -133,6 +133,7 @@ tools/generate_icon.py          # 应用图标生成脚本（Pillow）
 ## 自动更新与安装包
 
 - 启动约 2.4 秒后 `App.CheckForUpdatesAsync` 调用 `UpdateService.CheckForUpdateAsync`，请求 GitHub `releases/latest` JSON。仅当发布版本大于当前程序集版本（`AssemblyInformationalVersion` 去掉构建元数据）且不是草稿 / 预发布时显示 `UpdateWindow`；启动检查失败只记日志，托盘菜单「检查更新」失败会提示。
+- `AppSettings.AutoCheckForUpdates`（默认 `true`）控制启动自动检查；`App.InitializeInstance` 只在开启时调用 `RunStartupUpdateCheckAsync`，并在延迟结束后再次确认开关，关闭时记录日志。设置页「检查更新」按钮、托盘菜单「检查更新」都调用 `App.CheckForUpdatesManuallyAsync()`，不受该设置影响；`_checkingForUpdate` 防止并行检查，手动重复检查会提示正在检查。
 - `UpdateService.CreateHttpClient` 使用系统代理：没有显式代理环境变量时调用 `WebRequest.GetSystemWebProxy()`（WinINet 系统代理 / PAC），有 `HTTP(S)_PROXY` / `ALL_PROXY` 时使用 `HttpClient.DefaultProxy`；`UseProxy = true` 且使用 `CredentialCache.DefaultCredentials`。VPN 的系统代理模式和 TUN 模式都由 Windows 网络栈处理，不写死代理、不绕过代理。
 - 下载选择 release 中的 `ShuoGuoLiteShot-win-x64.zip` 资产；流式写入 `%TEMP%\SnapPinUpdate\...`，报告进度，核对资产大小，并在 API 提供 `digest` 时核对 `sha256:` 摘要；随后解压并找到 `ShuoGuoLiteShot.exe`。
 - 下载完成后用 `ProcessStartInfo` 启动**暂存的新版 exe** 并传入 `--apply-update <当前程序目录> <旧 PID> <版本>`；旧进程退出后，新 exe 在 `OnStartup` 的 helper 分支中等待旧 PID 结束，逐一覆盖程序目录文件（不删除便携数据目录），更新安装版 HKCU Uninstall 的 DisplayVersion，然后启动目标 exe。helper 子进程不申请单实例 Mutex、也不走普通启动分支。
@@ -145,6 +146,7 @@ tools/generate_icon.py          # 应用图标生成脚本（Pillow）
 - `AppSettings.Hotkey` / `PinHotkey` 直接保存 `HotkeyOption(ModifierKeys Modifiers, uint VirtualKey)` 录制结果，不再保存固定预设 ID。旧版 `HotkeyId` / `PinHotkeyId` 由 `SettingsStore.Load` 读取并映射到对应手势，保存新设置后旧字段被省略。
 - `HotkeyCatalog.IsAcceptable` 要求至少一个修饰键（`Ctrl` / `Alt` / `Shift` / `Win`），或单独的 `F1`–`F24`；拒绝纯修饰键、空键和越界虚拟键。`Normalize` 清理未知修饰位。截图和贴图相同组合在 `SettingsWindow` 与 `App.ApplySettings` 两处校验；`RegisterHotKey` 失败时恢复旧设置并提示。
 - `SettingsWindow` 的两个快捷键框是可点击录制的 `Button`：点击后进入录制状态，`PreviewKeyDown` 使用 `e.Key` / `e.SystemKey` / `e.ImeProcessedKey` 和 `Keyboard.Modifiers` 生成候选组合；`Esc` 取消，点击别处或窗口失活也取消。无修饰键的普通键或与另一项冲突时，在窗口底部显示说明并继续录制；有效组合立即更新按钮文本与 UIA 名称。两项各有「恢复默认」。
+- `SettingsWindow` 的「更新」卡片包含 `AutoUpdateCheck` 和 `CheckUpdatesButton`：点击后者后禁用按钮并显示「正在检查…」，等待 `CheckForUpdatesManuallyAsync()` 完成（更新窗口或消息框已显示）后恢复；保存时 `AutoUpdateCheck.IsChecked` 写入 `AutoCheckForUpdates`。关闭自动检查只影响下一次启动行为，手动检查仍可用。
 - `HotkeyCatalog.Format` 按 `Ctrl → Alt → Shift → Win → 主键` 显示，字母数字、F 键、方向键、翻页键、OEM 标点和数字小键盘有友好名称。`SettingsWindow` 与 `HomeWindow` 采用统一的轻量卡片风格；主界面增加版本徽标、统一每行快捷键标签位置并为较长的自定义组合启用自动换行。界面截图见 `docs/screenshots/`。
 
 ## 后续可扩展方向
