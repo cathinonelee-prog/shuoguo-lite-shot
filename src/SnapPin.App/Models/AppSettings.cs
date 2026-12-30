@@ -4,13 +4,17 @@ namespace SnapPin.App.Models;
 
 public sealed class AppSettings
 {
-    public string HotkeyId { get; set; } = HotkeyCatalog.Default.Id;
-    public string PinHotkeyId { get; set; } = HotkeyCatalog.DefaultPin.Id;
+    public HotkeyOption Hotkey { get; set; } = HotkeyCatalog.Default;
+    public HotkeyOption PinHotkey { get; set; } = HotkeyCatalog.DefaultPin;
     public bool LaunchAtStartup { get; set; }
 
-    [JsonIgnore]
-    public HotkeyOption Hotkey => HotkeyCatalog.Resolve(HotkeyId);
+    // Reading older settings files (<= 0.8.0) maps their fixed IDs to the
+    // matching gestures. These fields are never written to new settings files.
+    [JsonPropertyName("HotkeyId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LegacyHotkeyId { get; set; }
 
-    [JsonIgnore]
-    public HotkeyOption PinHotkey => HotkeyCatalog.ResolvePin(PinHotkeyId);
+    [JsonPropertyName("PinHotkeyId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LegacyPinHotkeyId { get; set; }
 }

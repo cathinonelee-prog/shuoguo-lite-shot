@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
+using SnapPin.App.Services;
 
 namespace SnapPin.App;
 
@@ -8,6 +9,7 @@ public partial class HomeWindow : Window
     public HomeWindow()
     {
         InitializeComponent();
+        VersionText.Text = $"v{UpdateService.CurrentVersion}";
     }
 
     public void UpdateShortcuts(string display, string pinDisplay, string? warning)

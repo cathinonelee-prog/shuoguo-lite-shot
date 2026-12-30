@@ -2,7 +2,7 @@
 
 ## 目标
 
-「硕果工坊-轻便截图」是一个纯本地的 Windows 截图工具，核心体验参考微信 / 钉钉截图：
+「硕果工坊-轻便截图」是一个本地处理优先的 Windows 截图工具，核心体验参考微信 / 钉钉截图：
 
 > 代码工程内部沿用早期代号 `SnapPin`（命名空间、项目目录、设置与日志目录），以保持现有安装的设置和热键兼容；对外产品名称和可执行文件名使用「硕果工坊-轻便截图」/ `ShuoGuoLiteShot.exe`。
 
@@ -11,7 +11,7 @@
 3. 选区可以贴到所有窗口上方，拖动、缩放；
 4. 对一个滚动视口连续取帧，自动拼接为一张长图。
 
-项目目前是一个可运行的 MVP，而不是最终形态。设计上优先保证了 Windows 桌面能力（全局热键、置顶窗口、屏幕捕获、剪贴板）的可靠性，并且不引入 Electron、浏览器运行时或网络依赖。
+项目目前是一个可运行的 MVP，而不是最终形态。设计上优先保证了 Windows 桌面能力（全局热键、置顶窗口、屏幕捕获、剪贴板）的可靠性，并且不引入 Electron、浏览器运行时或网络依赖；只有更新模块用 .NET 内置 `HttpClient` 访问 GitHub Releases。
 
 ## 技术选型
 
@@ -140,6 +140,13 @@ tools/generate_icon.py          # 应用图标生成脚本（Pillow）
 - 安装包由 [installer/ShuoGuoLiteShot.iss](../installer/ShuoGuoLiteShot.iss) 生成：Inno Setup 6、按用户最低权限安装到 `{localappdata}\Programs\ShuoGuoLiteShot`，输出 `ShuoGuoLiteShot-Setup-<版本>.exe`。使用 `ChineseSimplified.isl` 中文语言文件；桌面快捷方式为可选任务，开始菜单 / 卸载器 / Uninstall 注册表项自动生成。AppId 与 `UpdateService.InstallerAppId` 保持一致，供 helper 同步 `DisplayVersion`。
 - `scripts/build.ps1 -Publish` 会在生成 zip 后调用 `ISCC.exe`；查找 PATH、`%LOCALAPPDATA%\Programs\Inno Setup*`、Program Files (x86)/Program Files。`release.yml` 用 Chocolatey 安装 Inno Setup 并上传 zip + Setup exe；普通 CI 的 Build 工作流不制作安装包。
 
+## 设置与自定义快捷键
+
+- `AppSettings.Hotkey` / `PinHotkey` 直接保存 `HotkeyOption(ModifierKeys Modifiers, uint VirtualKey)` 录制结果，不再保存固定预设 ID。旧版 `HotkeyId` / `PinHotkeyId` 由 `SettingsStore.Load` 读取并映射到对应手势，保存新设置后旧字段被省略。
+- `HotkeyCatalog.IsAcceptable` 要求至少一个修饰键（`Ctrl` / `Alt` / `Shift` / `Win`），或单独的 `F1`–`F24`；拒绝纯修饰键、空键和越界虚拟键。`Normalize` 清理未知修饰位。截图和贴图相同组合在 `SettingsWindow` 与 `App.ApplySettings` 两处校验；`RegisterHotKey` 失败时恢复旧设置并提示。
+- `SettingsWindow` 的两个快捷键框是可点击录制的 `Button`：点击后进入录制状态，`PreviewKeyDown` 使用 `e.Key` / `e.SystemKey` / `e.ImeProcessedKey` 和 `Keyboard.Modifiers` 生成候选组合；`Esc` 取消，点击别处或窗口失活也取消。无修饰键的普通键或与另一项冲突时，在窗口底部显示说明并继续录制；有效组合立即更新按钮文本与 UIA 名称。两项各有「恢复默认」。
+- `HotkeyCatalog.Format` 按 `Ctrl → Alt → Shift → Win → 主键` 显示，字母数字、F 键、方向键、翻页键、OEM 标点和数字小键盘有友好名称。`SettingsWindow` 与 `HomeWindow` 采用统一的轻量卡片风格；主界面增加版本徽标、统一每行快捷键标签位置并为较长的自定义组合启用自动换行。界面截图见 `docs/screenshots/`。
+
 ## 后续可扩展方向
 
 | 方向 | 说明 |
@@ -148,9 +155,9 @@ tools/generate_icon.py          # 应用图标生成脚本（Pillow）
 | 长截图鲁棒性 | 检测并剔除固定侧栏 / 悬浮按钮 / 滚动条；支持水平长截图；跨页面上的空白段更好拼接 |
 | 标注编辑 | 选中 / 移动 / 删除单个标注，更多形状（序号、高亮、二维码识别） |
 | OCR 与翻译 | 本地 Windows.Media.Ocr；离线翻译模型 |
-| 体验 | 截图历史、最近保存位置、自动更新、安装程序与代码签名、可自定义保存目录 |
+| 体验 | 截图历史、最近保存位置、代码签名、可自定义保存目录 |
 | 质量 | 更多 UI 自动化 / 集成测试；不同 DPI、多显示器、远程桌面、深浅色主题矩阵 |
 
 ## 隐私
 
-「硕果工坊-轻便截图」不包含网络代码，不上传截图、不保留历史记录。设置与日志只写本机；日志可能包含异常堆栈，不含截图内容。
+截图处理完全在本地，不上传截图、不保留历史记录。设置与日志只写本机；日志可能包含异常堆栈，不含截图内容。唯一的网络请求是查询 / 下载 GitHub Releases 中的软件更新；更新包校验失败时不会应用。

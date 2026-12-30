@@ -33,8 +33,20 @@ public sealed class SettingsStore
 
             var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), SerializerOptions)
                            ?? new AppSettings();
-            settings.HotkeyId = HotkeyCatalog.Resolve(settings.HotkeyId).Id;
-            settings.PinHotkeyId = HotkeyCatalog.ResolvePin(settings.PinHotkeyId).Id;
+            if (!string.IsNullOrWhiteSpace(settings.LegacyHotkeyId))
+            {
+                settings.Hotkey = HotkeyCatalog.FromLegacyScreenshotId(settings.LegacyHotkeyId) ?? settings.Hotkey;
+            }
+
+            if (!string.IsNullOrWhiteSpace(settings.LegacyPinHotkeyId))
+            {
+                settings.PinHotkey = HotkeyCatalog.FromLegacyPinId(settings.LegacyPinHotkeyId) ?? settings.PinHotkey;
+            }
+
+            settings.LegacyHotkeyId = null;
+            settings.LegacyPinHotkeyId = null;
+            settings.Hotkey = HotkeyCatalog.Normalize(settings.Hotkey, HotkeyCatalog.Default);
+            settings.PinHotkey = HotkeyCatalog.Normalize(settings.PinHotkey, HotkeyCatalog.DefaultPin);
             return settings;
         }
         catch (Exception ex)

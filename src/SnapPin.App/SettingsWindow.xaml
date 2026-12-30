@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="硕果工坊-轻便截图 - 设置"
-        Width="480"
+        Width="580"
         SizeToContent="Height"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
@@ -13,72 +13,216 @@
         Foreground="{StaticResource InkBrush}"
         FontFamily="{StaticResource UiFontFamily}"
         Loaded="OnWindowLoaded"
-        PreviewKeyDown="OnWindowPreviewKeyDown">
+        PreviewKeyDown="OnWindowPreviewKeyDown"
+        PreviewMouseLeftButtonDown="OnWindowPreviewMouseLeftButtonDown"
+        Deactivated="OnWindowDeactivated">
+    <Window.Resources>
+        <Style x:Key="HotkeyCaptureButton" TargetType="{x:Type Button}">
+            <Setter Property="Foreground" Value="{StaticResource InkBrush}"/>
+            <Setter Property="Background" Value="#FFF7F9FC"/>
+            <Setter Property="BorderBrush" Value="#FFD7E2EF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="14,10"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="Bd" CornerRadius="8"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="Center"
+                                              RecognizesAccessKey="False"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#FF9CC8FF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#FFEAF4FF"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="Tag" Value="Recording">
+                                <Setter TargetName="Bd" Property="Background" Value="#FFF0F7FF"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="MiniLinkButton" TargetType="{x:Type Button}" BasedOn="{StaticResource GhostButton}">
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="FontSize" Value="11.5"/>
+        </Style>
+    </Window.Resources>
+
     <Grid Margin="28,24,28,22">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0">
-            <TextBlock Text="设置" FontSize="23" FontWeight="Bold"/>
-            <TextBlock Text="选择适合自己的截图方式。"
-                       Foreground="{StaticResource MutedBrush}" FontSize="12.5" Margin="0,4,0,0"/>
-        </StackPanel>
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="设置" FontSize="24" FontWeight="Bold"/>
+                <TextBlock Text="自定义快捷键，调整启动方式。"
+                           Foreground="{StaticResource MutedBrush}" FontSize="12.5" Margin="0,5,0,0"/>
+            </StackPanel>
+            <Border Grid.Column="1" Background="#FFE7F2FF" CornerRadius="10"
+                    Padding="10,5" VerticalAlignment="Top" Margin="12,3,0,0">
+                <TextBlock x:Name="VersionText" Text="版本 0.0.0"
+                           Foreground="{StaticResource AccentBrush}" FontSize="11.5"
+                           FontWeight="SemiBold"/>
+            </Border>
+        </Grid>
 
         <Border Grid.Row="1" Margin="0,18,0,0"
-                Background="White" CornerRadius="12"
-                BorderBrush="#FFE3E9F1" BorderThickness="1"
+                Background="White" CornerRadius="14"
+                BorderBrush="#FFE1E8F0" BorderThickness="1"
                 Padding="20,18">
             <StackPanel>
-                <TextBlock Text="截图快捷键" FontSize="13.5" FontWeight="SemiBold"/>
-                <ComboBox x:Name="HotkeyCombo"
-                          Margin="0,8,0,0"
-                          Height="38"
-                          FontSize="13"
-                          Padding="9,6"
-                          VerticalContentAlignment="Center"
-                          DisplayMemberPath="Display"/>
-                <TextBlock Text="如果快捷键与微信、钉钉等程序冲突，换一个组合即可。"
+                <TextBlock Text="快捷键" FontSize="15" FontWeight="SemiBold"/>
+                <TextBlock Text="点击下面的按键框，直接按下你想用的组合键。"
+                           Foreground="{StaticResource MutedBrush}" FontSize="12"
+                           Margin="0,5,0,0" TextWrapping="Wrap"/>
+
+                <Grid Margin="0,18,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="40"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Width="36" Height="36" CornerRadius="9" Background="#FFE7F2FF"
+                            VerticalAlignment="Top">
+                        <TextBlock Text="截" Foreground="{StaticResource AccentBrush}"
+                                   FontSize="15" FontWeight="Bold"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                        <Grid>
+                            <StackPanel>
+                                <TextBlock Text="截图快捷键" FontSize="14" FontWeight="SemiBold"/>
+                                <TextBlock Text="唤起截图选区" Foreground="{StaticResource MutedBrush}"
+                                           FontSize="11.5" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <Button x:Name="ResetScreenshotButton" Content="恢复默认"
+                                    Style="{StaticResource MiniLinkButton}"
+                                    AutomationProperties.Name="恢复截图快捷键默认值"
+                                    Click="OnResetScreenshotClick"
+                                    HorizontalAlignment="Right" VerticalAlignment="Top"/>
+                        </Grid>
+                        <Button x:Name="ScreenshotCaptureButton"
+                                Style="{StaticResource HotkeyCaptureButton}"
+                                AutomationProperties.Name="截图快捷键"
+                                Click="OnScreenshotCaptureClick"
+                                Margin="0,9,0,0" MinHeight="58">
+                            <StackPanel>
+                                <TextBlock x:Name="ScreenshotGestureText" FontSize="17" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="ScreenshotHintText" FontSize="11"
+                                           Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0"
+                                           Text="点击后按下新的快捷键"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <Border Height="1" Background="#FFE9EEF5" Margin="0,16,0,16"/>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="40"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Width="36" Height="36" CornerRadius="9" Background="#FFEAF8EF"
+                            VerticalAlignment="Top">
+                        <TextBlock Text="贴" Foreground="#FF20A45B"
+                                   FontSize="15" FontWeight="Bold"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                        <Grid>
+                            <StackPanel>
+                                <TextBlock Text="贴图快捷键" FontSize="14" FontWeight="SemiBold"/>
+                                <TextBlock Text="把剪贴板图片直接贴到屏幕上"
+                                           Foreground="{StaticResource MutedBrush}"
+                                           FontSize="11.5" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <Button x:Name="ResetPinButton" Content="恢复默认"
+                                    Style="{StaticResource MiniLinkButton}"
+                                    AutomationProperties.Name="恢复贴图快捷键默认值"
+                                    Click="OnResetPinClick"
+                                    HorizontalAlignment="Right" VerticalAlignment="Top"/>
+                        </Grid>
+                        <Button x:Name="PinCaptureButton"
+                                Style="{StaticResource HotkeyCaptureButton}"
+                                AutomationProperties.Name="贴图快捷键"
+                                Click="OnPinCaptureClick"
+                                Margin="0,9,0,0" MinHeight="58">
+                            <StackPanel>
+                                <TextBlock x:Name="PinGestureText" FontSize="17" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="PinHintText" FontSize="11"
+                                           Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0"
+                                           Text="点击后按下新的快捷键"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Text="快捷键至少需要一个修饰键（Ctrl / Alt / Shift / Win）；F1–F24 可以单独使用。"
                            Foreground="{StaticResource MutedBrush}" FontSize="11.5"
-                           Margin="0,6,0,0" TextWrapping="Wrap"/>
-
-                <TextBlock Text="贴图快捷键" FontSize="13.5" FontWeight="SemiBold"
-                           Margin="0,16,0,0"/>
-                <ComboBox x:Name="PinHotkeyCombo"
-                          Margin="0,8,0,0"
-                          Height="38"
-                          FontSize="13"
-                          Padding="9,6"
-                          VerticalContentAlignment="Center"
-                          DisplayMemberPath="Display"/>
-                <TextBlock Text="按下后会把当前剪贴板里的图片直接贴到屏幕上；剪贴板里没有图片时会提示。"
-                           Foreground="{StaticResource MutedBrush}" FontSize="11.5"
-                           Margin="0,6,0,0" TextWrapping="Wrap"/>
-
-                <CheckBox x:Name="StartupCheck"
-                          Content="开机自动启动（后台运行，不弹出主窗口）"
-                          FontSize="13"
-                          Margin="0,16,0,0"/>
-
-                <TextBlock Text="长截图时建议选区避开固定的页眉、页脚和滚动条。"
-                           Foreground="{StaticResource MutedBrush}" FontSize="11.5"
-                           Margin="0,8,0,0" TextWrapping="Wrap"/>
-
-                <TextBlock x:Name="ValidationText"
-                           Foreground="#FFB45309" FontSize="12"
-                           Margin="0,12,0,0" TextWrapping="Wrap"
-                           Visibility="Collapsed"/>
+                           Margin="0,14,0,0" TextWrapping="Wrap"/>
             </StackPanel>
         </Border>
 
-        <StackPanel Grid.Row="2" Orientation="Horizontal"
-                    HorizontalAlignment="Right" Margin="0,18,0,0">
-            <Button Content="取消" Style="{StaticResource SecondaryButton}"
-                    Click="OnCancelClick" MinWidth="76" Margin="0,0,8,0"/>
-            <Button Content="保存设置" Style="{StaticResource PrimaryButton}"
-                    Click="OnSaveClick" MinWidth="104"/>
-        </StackPanel>
+        <Border Grid.Row="2" Margin="0,14,0,0"
+                Background="White" CornerRadius="14"
+                BorderBrush="#FFE1E8F0" BorderThickness="1"
+                Padding="20,16">
+            <StackPanel>
+                <TextBlock Text="启动" FontSize="15" FontWeight="SemiBold"/>
+                <CheckBox x:Name="StartupCheck" Content="开机自动启动"
+                          FontSize="14" Margin="0,12,0,0"/>
+                <TextBlock Text="启动后在后台运行，不弹出主窗口；随时可以用截图快捷键。"
+                           Foreground="{StaticResource MutedBrush}" FontSize="11.5"
+                           Margin="0,7,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+
+        <TextBlock x:Name="ValidationText" Grid.Row="3"
+                   Foreground="#FFB45309" FontSize="12"
+                   Margin="2,12,0,0" TextWrapping="Wrap"
+                   Visibility="Collapsed"/>
+
+        <Grid Grid.Row="4" Margin="0,18,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="设置只保存在本机 · 保存后快捷键立即生效"
+                       Foreground="{StaticResource MutedBrush}" FontSize="11.5"
+                       VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button Content="取消" Style="{StaticResource SecondaryButton}"
+                        Click="OnCancelClick" MinWidth="76" Margin="0,0,8,0"/>
+                <Button Content="保存设置" Style="{StaticResource PrimaryButton}"
+                        Click="OnSaveClick" MinWidth="104"/>
+            </StackPanel>
+        </Grid>
     </Grid>
 </Window>

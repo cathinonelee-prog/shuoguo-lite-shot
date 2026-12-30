@@ -107,6 +107,8 @@ try {
         }
 
         Write-Host '==> Build the Windows installer' -ForegroundColor Cyan
+        Get-ChildItem (Join-Path $root 'artifacts') -File -Filter 'ShuoGuoLiteShot-Setup-*.exe' -ErrorAction SilentlyContinue |
+            Remove-Item -Force
         $innoScript = Join-Path $root 'installer\ShuoGuoLiteShot.iss'
         & $iscc "/DMyAppVersion=$version" $innoScript
         if ($LASTEXITCODE -ne 0) { throw "Installer build failed with exit code $LASTEXITCODE." }
