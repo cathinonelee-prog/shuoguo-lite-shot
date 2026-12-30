@@ -61,6 +61,14 @@ tools/generate_icon.py          # 应用图标生成脚本（Pillow）
 8. **从剪贴板贴图**：`ClipboardService.TryGetImage` 通过 `Clipboard.GetImage()` 读取图片，必要时转换到 `Bgra32` 并复制成 `ImageBuffer`。全局「贴图」快捷键（与截图快捷键分开注册）调用 `App.PinFromClipboard`，由 `PinWindow.ShowPinned` 显示；主界面「贴出图片」与托盘「贴图」复用同一路径。
 9. **保存**：`ImageIo.SavePng` 使用 `PngBitmapEncoder`；默认目录为「图片\硕果工坊-轻便截图」，文件名带时间戳。
 
+### 元素自动建议
+
+- `OverlayWindow` 在「尚未建立选区、auto-suggest 开启、鼠标未拖动」时，用 `DispatcherTimer`（70 ms 防抖）调用 `ElementSuggestionService.FindChain`。
+- 为让 `AutomationElement.FromPoint` 识别浮层下方的元素，服务用 `SetWindowRgn` 在当前浮层上临时挖一个 9×9 的命中测试小孔，调用完成立刻恢复整窗 region；浮层本身不隐藏、不闪烁，输入消息在主线程同步恢复 region 后才继续处理。
+- 从命中的 UIA 元素开始，用 `RawViewWalker` 向上收集最多 32 层祖先；过滤自身进程、offscreen、超出当前显示器、与相邻候选相同矩形的元素，遇到顶层 `ControlType.Window` 后停止。候选坐标转换为浮层本地整数像素矩形。
+- `ElementSuggestion` 链按「最小 / 最深 → 父容器 → 窗口」排列。未使用滚轮时始终采用最深元素；滚轮上 / 下移动链索引，并将选择锁定在指定层级，直到鼠标离开该候选范围。单击（`DragMode.PendingSuggestionClick`，移动 < 约 4 DIP）把当前建议框交给 `SetSelection`；超过阈值切换 `NewSelection` 从按下位置手动拖拽。`Tab` 切换 `_autoSuggestEnabled`。
+- 生成建议时复用普通选区的遮罩、边框、尺寸徽标与顶部提示；不显示 8 个手柄。自动建议只影响选区，剥离出的元素名称不写入日志。
+
 ### 坐标与 DPI
 
 - 进程 manifest 声明 `PerMonitorV2`；`MonitorService` 用 Win32 API 取显示器物理矩形。
@@ -107,6 +115,7 @@ tools/generate_icon.py          # 应用图标生成脚本（Pillow）
 
 - 整行的**固定页眉 / 页脚**会自动识别并只保留一次；**固定侧栏、悬浮按钮、滚动条**仍需避开，这些局部不动的像素会破坏逐像素重叠匹配。界面与 README 都有提示。
 - 一次滚动幅度应给相邻两帧留下约 5% 以上重叠；滚过头会得到 `NoOverlap` 提示，可回滚再试。自动滚动已改为单刻度步进，以减少滚过头的概率。
+- 自动建议依赖目标程序通过 Windows UI Automation 暴露元素树；纯自绘界面、游戏、受保护内容没有可用元素，仍只能手动框选。浏览器页面是否提供元素级层级取决于其可访问性实现。
 - 自动滚动依赖目标窗口能响应鼠标滚轮（Windows 的「悬停时滚动非活动窗口」开启时最顺）；不响应时可直接手动滚动，计时器同样会自动识别。
 - GDI 捕获无法保证得到受 DRM 保护内容、某些独占全屏 / 硬件覆盖层或部分远程桌面画面。
 

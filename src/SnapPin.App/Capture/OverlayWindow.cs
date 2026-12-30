@@ -5,6 +5,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using SnapPin.App.Models;
 using SnapPin.App.Services;
 using SnapPin.Core.Imaging;
@@ -49,6 +50,7 @@ public sealed class OverlayWindow : Window
     private readonly Border _sizeBadge = new();
     private readonly TextBlock _sizeText = new();
     private readonly Border _hintHost = new();
+    private readonly TextBlock _hintText = new();
     private readonly Canvas _precisionLayer = new();
     private readonly Rectangle _guideV = new();
     private readonly Rectangle _guideH = new();
@@ -78,6 +80,12 @@ public sealed class OverlayWindow : Window
     private Point _lastMouseDip;
     private bool _hasLastMouse;
     private bool _mouseOverChrome;
+    private readonly List<ElementSuggestion> _suggestionChain = [];
+    private readonly DispatcherTimer _suggestionTimer = new();
+    private bool _autoSuggestEnabled = true;
+    private bool _suggestionPinnedByWheel;
+    private int _suggestionIndex = -1;
+    private Rect _pendingSuggestionRect = Rect.Empty;
 
     private enum DragMode
     {
@@ -86,6 +94,7 @@ public sealed class OverlayWindow : Window
         MoveSelection,
         ResizeSelection,
         DrawAnnotation,
+        PendingSuggestionClick,
     }
 
     [Flags]
@@ -136,13 +145,22 @@ public sealed class OverlayWindow : Window
         PreviewMouseMove += OnMouseMove;
         PreviewMouseLeftButtonUp += OnMouseUp;
         PreviewMouseRightButtonUp += OnRightButtonUp;
+        PreviewMouseWheel += OnPreviewMouseWheel;
         LostMouseCapture += OnLostMouseCapture;
         MouseLeave += (_, _) =>
         {
             _hasLastMouse = false;
             _precisionLayer.Visibility = Visibility.Collapsed;
+            _suggestionTimer.Stop();
         };
-        Closed += (_, _) => _closed = true;
+        _suggestionTimer.Interval = TimeSpan.FromMilliseconds(70);
+        _suggestionTimer.Tick += OnSuggestionTimerTick;
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            _suggestionTimer.Stop();
+            _suggestionChain.Clear();
+        };
     }
 
     private double UniformScale => (_scaleX + _scaleY) / 2.0;
@@ -227,12 +245,12 @@ public sealed class OverlayWindow : Window
         _hintHost.HorizontalAlignment = HorizontalAlignment.Center;
         _hintHost.VerticalAlignment = VerticalAlignment.Center;
         _hintHost.IsHitTestVisible = false;
-        _hintHost.Child = new TextBlock
-        {
-            Text = "拖动鼠标选择截图区域   ·   Esc 取消",
-            Foreground = new SolidColorBrush(Color.FromRgb(240, 244, 249)),
-            FontSize = 14,
-        };
+        _hintText.Text = "拖动鼠标选择截图区域   ·   Esc 取消";
+        _hintText.Foreground = new SolidColorBrush(Color.FromRgb(240, 244, 249));
+        _hintText.FontSize = 14;
+        _hintText.TextWrapping = TextWrapping.Wrap;
+        _hintText.TextAlignment = TextAlignment.Center;
+        _hintHost.Child = _hintText;
         _root.Children.Add(_hintHost);
 
         BuildToolbar();
@@ -428,6 +446,16 @@ public sealed class OverlayWindow : Window
         Activate();
         _root.Focus();
         Keyboard.Focus(_root);
+
+        var initialMouse = Mouse.GetPosition(this);
+        if (initialMouse.X >= 0 && initialMouse.Y >= 0 &&
+            initialMouse.X <= ActualWidth && initialMouse.Y <= ActualHeight)
+        {
+            _lastMouseDip = initialMouse;
+            _hasLastMouse = true;
+            _mouseOverChrome = false;
+            RequestSuggestionRefresh(initialMouse);
+        }
     }
 
     private void PositionOnMonitor()
@@ -460,6 +488,12 @@ public sealed class OverlayWindow : Window
         if (_hasLastMouse)
         {
             UpdatePrecisionTools(_lastMouseDip, _mouseOverChrome);
+        }
+
+        if (_autoSuggestEnabled && !_hasSelection && _hasLastMouse && _dragMode == DragMode.None)
+        {
+            _suggestionTimer.Stop();
+            _suggestionTimer.Start();
         }
     }
 
@@ -505,6 +539,222 @@ public sealed class OverlayWindow : Window
         return new PixelRect(_monitor.Bounds.X + local.X, _monitor.Bounds.Y + local.Y, local.Width, local.Height);
     }
 
+    private ElementSuggestion? CurrentSuggestion =>
+        _autoSuggestEnabled &&
+        !_hasSelection &&
+        _suggestionIndex >= 0 &&
+        _suggestionIndex < _suggestionChain.Count
+            ? _suggestionChain[_suggestionIndex]
+            : null;
+
+    private Rect SuggestionDipRect(Rect localPixelRect) => new(
+        localPixelRect.X / _scaleX,
+        localPixelRect.Y / _scaleY,
+        localPixelRect.Width / _scaleX,
+        localPixelRect.Height / _scaleY);
+
+    private void UpdateSizeBadge(Rect selectionDip, int pixelWidth, int pixelHeight)
+    {
+        _sizeText.Text = $"{pixelWidth} × {pixelHeight}";
+        _sizeBadge.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var badgeSize = _sizeBadge.DesiredSize;
+        double badgeLeft = Math.Clamp(
+            selectionDip.Left,
+            ViewportMargin,
+            Math.Max(ViewportMargin, ActualWidth - badgeSize.Width - ViewportMargin));
+        double badgeTop = selectionDip.Top - badgeSize.Height - 7;
+        if (badgeTop < ViewportMargin)
+        {
+            badgeTop = selectionDip.Top + 8;
+        }
+
+        badgeTop = Math.Clamp(
+            badgeTop,
+            ViewportMargin,
+            Math.Max(ViewportMargin, ActualHeight - badgeSize.Height - ViewportMargin));
+        Canvas.SetLeft(_sizeBadge, badgeLeft);
+        Canvas.SetTop(_sizeBadge, badgeTop);
+        _sizeBadge.Visibility = Visibility.Visible;
+    }
+
+    private void UpdateHintText()
+    {
+        if (CurrentSuggestion is not null)
+        {
+            _hintText.Text = "单击采用此范围  ·  按住拖动重新框选  ·  滚轮切换层级  ·  Tab 关闭自动建议  ·  Esc 取消";
+        }
+        else if (_autoSuggestEnabled)
+        {
+            _hintText.Text = "将鼠标悬停在窗口 / 元素上自动给出范围  ·  按住拖动直接框选  ·  Tab 关闭自动建议  ·  Esc 取消";
+        }
+        else
+        {
+            _hintText.Text = "拖动鼠标选择截图区域  ·  Tab 开启自动建议  ·  Esc 取消";
+        }
+
+        _hintText.MaxWidth = Math.Max(280, ActualWidth - 96);
+    }
+
+    private void RequestSuggestionRefresh(Point mouseDip)
+    {
+        if (_closed ||
+            _hasSelection ||
+            !_autoSuggestEnabled ||
+            _dragMode != DragMode.None ||
+            _mouseOverChrome)
+        {
+            return;
+        }
+
+        _lastMouseDip = mouseDip;
+        _suggestionTimer.Stop();
+        _suggestionTimer.Start();
+    }
+
+    private void OnSuggestionTimerTick(object? sender, EventArgs e)
+    {
+        _suggestionTimer.Stop();
+        if (_closed || _hasSelection || !_autoSuggestEnabled || _dragMode != DragMode.None || !_hasLastMouse)
+        {
+            return;
+        }
+
+        RefreshSuggestion();
+    }
+
+    private void RefreshSuggestion()
+    {
+        if (_closed ||
+            _hasSelection ||
+            !_autoSuggestEnabled ||
+            _dragMode != DragMode.None ||
+            !_hasLastMouse ||
+            ActualWidth <= 0 ||
+            ActualHeight <= 0)
+        {
+            return;
+        }
+
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        double screenX = _monitor.Bounds.X + _lastMouseDip.X * _scaleX;
+        double screenY = _monitor.Bounds.Y + _lastMouseDip.Y * _scaleY;
+        var chain = ElementSuggestionService.FindChain(handle, _monitor, screenX, screenY);
+        if (chain.Count == 0)
+        {
+            ClearSuggestion();
+            return;
+        }
+
+        Rect? previousRect = CurrentSuggestion?.LocalPixelRect;
+        _suggestionChain.Clear();
+        _suggestionChain.AddRange(chain);
+        if (_suggestionPinnedByWheel && previousRect is { } pinned)
+        {
+            int pinnedIndex = _suggestionChain.FindIndex(candidate => candidate.LocalPixelRect == pinned);
+            if (pinnedIndex >= 0)
+            {
+                _suggestionIndex = pinnedIndex;
+            }
+            else
+            {
+                _suggestionIndex = 0;
+                _suggestionPinnedByWheel = false;
+            }
+        }
+        else
+        {
+            _suggestionIndex = 0;
+            _suggestionPinnedByWheel = false;
+        }
+
+        UpdateHintText();
+        UpdateVisuals();
+    }
+
+    private void ClearSuggestion(bool updateVisuals = true)
+    {
+        _suggestionTimer.Stop();
+        _suggestionChain.Clear();
+        _suggestionIndex = -1;
+        _suggestionPinnedByWheel = false;
+        _pendingSuggestionRect = Rect.Empty;
+        if (updateVisuals)
+        {
+            UpdateHintText();
+            UpdateVisuals();
+        }
+    }
+
+    private void ToggleAutoSuggestion()
+    {
+        _autoSuggestEnabled = !_autoSuggestEnabled;
+        if (!_autoSuggestEnabled)
+        {
+            ClearSuggestion();
+            return;
+        }
+
+        UpdateHintText();
+        if (_hasLastMouse && !_hasSelection && _dragMode == DragMode.None)
+        {
+            RefreshSuggestion();
+        }
+        else
+        {
+            UpdateVisuals();
+        }
+    }
+
+    private void OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (_closed ||
+            _hasSelection ||
+            _dragMode != DragMode.None ||
+            !_autoSuggestEnabled ||
+            e.Delta == 0)
+        {
+            return;
+        }
+
+        if (_suggestionTimer.IsEnabled)
+        {
+            _suggestionTimer.Stop();
+            RefreshSuggestion();
+        }
+
+        if (_suggestionChain.Count == 0)
+        {
+            if (_hasLastMouse && _suggestionIndex < 0)
+            {
+                RefreshSuggestion();
+            }
+
+            if (_suggestionChain.Count == 0)
+            {
+                return;
+            }
+        }
+
+        int step = e.Delta > 0 ? 1 : -1;
+        int target = Math.Clamp(_suggestionIndex + step, 0, _suggestionChain.Count - 1);
+        e.Handled = true;
+        if (target == _suggestionIndex)
+        {
+            return;
+        }
+
+        _suggestionIndex = target;
+        _suggestionPinnedByWheel = true;
+        _suggestionTimer.Stop();
+        UpdateHintText();
+        UpdateVisuals();
+    }
+
     private void UpdateVisuals()
     {
         if (ActualWidth <= 0 || ActualHeight <= 0)
@@ -515,6 +765,33 @@ public sealed class OverlayWindow : Window
         var full = new Rect(0, 0, ActualWidth, ActualHeight);
         if (!_hasSelection || _selection.Width <= 0.01 || _selection.Height <= 0.01)
         {
+            if (CurrentSuggestion is { } suggestion)
+            {
+                var suggestionDip = SuggestionDipRect(suggestion.LocalPixelRect);
+                _dimLayer.Data = new CombinedGeometry(
+                    GeometryCombineMode.Exclude,
+                    new RectangleGeometry(full),
+                    new RectangleGeometry(suggestionDip));
+                _border.Visibility = Visibility.Visible;
+                _border.Width = suggestionDip.Width;
+                _border.Height = suggestionDip.Height;
+                Canvas.SetLeft(_border, suggestionDip.Left);
+                Canvas.SetTop(_border, suggestionDip.Top);
+                foreach (var handle in _handles)
+                {
+                    handle.Visibility = Visibility.Collapsed;
+                }
+
+                UpdateSizeBadge(
+                    suggestionDip,
+                    (int)suggestion.LocalPixelRect.Width,
+                    (int)suggestion.LocalPixelRect.Height);
+                _hintHost.Visibility = Visibility.Visible;
+                _toolbarHost.Visibility = Visibility.Collapsed;
+                UpdateHintText();
+                return;
+            }
+
             _dimLayer.Data = new RectangleGeometry(full);
             _border.Visibility = Visibility.Collapsed;
             foreach (var handle in _handles)
@@ -525,6 +802,7 @@ public sealed class OverlayWindow : Window
             _sizeBadge.Visibility = Visibility.Collapsed;
             _hintHost.Visibility = Visibility.Visible;
             _toolbarHost.Visibility = Visibility.Collapsed;
+            UpdateHintText();
             return;
         }
 
@@ -562,20 +840,7 @@ public sealed class OverlayWindow : Window
         }
 
         var local = GetSelectionLocalPixelRect();
-        _sizeText.Text = $"{local.Width} × {local.Height}";
-        _sizeBadge.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        var badgeSize = _sizeBadge.DesiredSize;
-        double badgeLeft = Math.Clamp(selectionDip.Left, ViewportMargin, Math.Max(ViewportMargin, ActualWidth - badgeSize.Width - ViewportMargin));
-        double badgeTop = selectionDip.Top - badgeSize.Height - 7;
-        if (badgeTop < ViewportMargin)
-        {
-            badgeTop = selectionDip.Top + 8;
-        }
-
-        badgeTop = Math.Clamp(badgeTop, ViewportMargin, Math.Max(ViewportMargin, ActualHeight - badgeSize.Height - ViewportMargin));
-        Canvas.SetLeft(_sizeBadge, badgeLeft);
-        Canvas.SetTop(_sizeBadge, badgeTop);
-        _sizeBadge.Visibility = Visibility.Visible;
+        UpdateSizeBadge(selectionDip, local.Width, local.Height);
 
         _toolbarHost.Visibility = _dragMode == DragMode.NewSelection ? Visibility.Collapsed : Visibility.Visible;
         if (_toolbarHost.Visibility == Visibility.Visible)
@@ -810,6 +1075,16 @@ public sealed class OverlayWindow : Window
             return;
         }
 
+        if (e.Key == Key.Tab &&
+            _dragMode == DragMode.None &&
+            !_hasSelection &&
+            (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) == 0)
+        {
+            e.Handled = true;
+            ToggleAutoSuggestion();
+            return;
+        }
+
         if (e.Key == Key.Escape)
         {
             e.Handled = true;
@@ -896,6 +1171,26 @@ public sealed class OverlayWindow : Window
     {
         switch (_dragMode)
         {
+            case DragMode.PendingSuggestionClick:
+            {
+                double dx = point.X - _dragStart.X;
+                double dy = point.Y - _dragStart.Y;
+                double threshold = Math.Max(3, 4 * UniformScale);
+                if (Math.Abs(dx) >= threshold || Math.Abs(dy) >= threshold)
+                {
+                    _dragMode = DragMode.NewSelection;
+                    ClearSuggestion(updateVisuals: false);
+                    ClearAnnotations();
+                    _annotationLayer.Preview = null;
+                    _preview = null;
+                    _annotationLayer.InvalidateLayer();
+                    SetSelection(NormalizeRect(_dragStart, point));
+                    UpdateVisuals();
+                }
+
+                break;
+            }
+
             case DragMode.NewSelection:
                 SetSelection(NormalizeRect(_dragStart, point));
                 UpdateVisuals();
@@ -1017,6 +1312,25 @@ public sealed class OverlayWindow : Window
             return;
         }
 
+        if (!_hasSelection &&
+            _dragMode == DragMode.None &&
+            _autoSuggestEnabled &&
+            CurrentSuggestion is { } suggestion &&
+            suggestion.LocalPixelRect.Contains(point))
+        {
+            // Do not decide yet whether this is a click on the suggested
+            // region or a press-and-drag new selection. Mouse movement beyond
+            // a small threshold turns it into the normal drag path; releasing
+            // without that movement accepts the suggestion.
+            _dragMode = DragMode.PendingSuggestionClick;
+            _dragStart = point;
+            _pendingSuggestionRect = suggestion.LocalPixelRect;
+            _suggestionTimer.Stop();
+            CaptureMouse();
+            e.Handled = true;
+            return;
+        }
+
         if (_hasSelection)
         {
             if (_activeTool == ToolKind.Move)
@@ -1061,6 +1375,7 @@ public sealed class OverlayWindow : Window
 
         // Starting a new selection discards annotations from the old selection.
         ClearAnnotations();
+        ClearSuggestion(updateVisuals: false);
         _dragMode = DragMode.NewSelection;
         _dragStart = point;
         _hasSelection = false;
@@ -1095,6 +1410,7 @@ public sealed class OverlayWindow : Window
             }
 
             UpdateHoverCursor(point);
+            RequestSuggestionRefresh(mouseDip);
             return;
         }
 
@@ -1115,6 +1431,33 @@ public sealed class OverlayWindow : Window
         if (IsMouseCaptured)
         {
             ReleaseMouseCapture();
+        }
+
+        if (mode == DragMode.PendingSuggestionClick)
+        {
+            var suggestion = _pendingSuggestionRect;
+            _pendingSuggestionRect = Rect.Empty;
+            _suggestionTimer.Stop();
+            ClearSuggestion(updateVisuals: false);
+            SetSelection(suggestion);
+            if (_hasSelection)
+            {
+                if (_autoStartLongAfterSelection)
+                {
+                    _autoStartLongAfterSelection = false;
+                    if (StartLongCaptureAndClose())
+                    {
+                        e.Handled = true;
+                        return;
+                    }
+                }
+
+                SelectMoveToolUi();
+            }
+
+            UpdateVisuals();
+            e.Handled = true;
+            return;
         }
 
         if (mode == DragMode.NewSelection)
@@ -1162,6 +1505,7 @@ public sealed class OverlayWindow : Window
         }
 
         _dragMode = DragMode.None;
+        _pendingSuggestionRect = Rect.Empty;
         _preview = null;
         _annotationLayer.Preview = null;
         _annotationLayer.InvalidateLayer();

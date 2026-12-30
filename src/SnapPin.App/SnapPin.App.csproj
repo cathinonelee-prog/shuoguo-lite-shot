@@ -15,7 +15,7 @@
     <RootNamespace>SnapPin.App</RootNamespace>
     <ApplicationIcon>Assets\SnapPin.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.6.2</Version>
+    <Version>0.7.0</Version>
     <Product>硕果工坊-轻便截图</Product>
     <AssemblyTitle>硕果工坊-轻便截图</AssemblyTitle>
     <Company>硕果工坊</Company>
