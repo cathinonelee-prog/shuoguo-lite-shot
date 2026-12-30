@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SnapPin.App/SnapPin.App.csproj" />
+    <Project Path="src/SnapPin.Core/SnapPin.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SnapPin.Core.Tests/SnapPin.Core.Tests.csproj" />
+  </Folder>
+</Solution>
